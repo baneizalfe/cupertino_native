@@ -73,7 +73,8 @@ class CupertinoButtonNSView: NSView {
         }
       } else if let c = iconColor { image = image.tinted(with: c) }
       button.image = image
-      button.imagePosition = .imageOnly
+      // Use imageLeading when a title is also present (labeled variant), otherwise imageOnly.
+      button.imagePosition = (title != nil) ? .imageLeading : .imageOnly
     }
     // Map button styles best-effort to AppKit
     switch buttonStyle {
@@ -208,6 +209,47 @@ class CupertinoButtonNSView: NSView {
           if let r = args["round"] as? NSNumber, r.boolValue { self.button.bezelStyle = .circular }
           result(nil)
         } else { result(FlutterError(code: "bad_args", message: "Missing icon args", details: nil)) }
+      case "setLabeledContent":
+        if let args = call.arguments as? [String: Any] {
+          if let title = args["title"] as? String { self.button.title = title }
+          if let name = args["buttonIconName"] as? String, var image = NSImage(systemSymbolName: name, accessibilityDescription: nil) {
+            if #available(macOS 12.0, *), let sz = args["buttonIconSize"] as? NSNumber {
+              let cfg = NSImage.SymbolConfiguration(pointSize: CGFloat(truncating: sz), weight: .regular)
+              image = image.withSymbolConfiguration(cfg) ?? image
+            }
+            if let mode = args["buttonIconRenderingMode"] as? String {
+              switch mode {
+              case "hierarchical":
+                if #available(macOS 12.0, *), let c = args["buttonIconColor"] as? NSNumber {
+                  let cfg = NSImage.SymbolConfiguration(hierarchicalColor: Self.colorFromARGB(c.intValue))
+                  image = image.withSymbolConfiguration(cfg) ?? image
+                }
+              case "palette":
+                if #available(macOS 12.0, *), let pal = args["buttonIconPaletteColors"] as? [NSNumber] {
+                  let cols = pal.map { Self.colorFromARGB($0.intValue) }
+                  let cfg = NSImage.SymbolConfiguration(paletteColors: cols)
+                  image = image.withSymbolConfiguration(cfg) ?? image
+                }
+              case "multicolor":
+                if #available(macOS 12.0, *) {
+                  let cfg = NSImage.SymbolConfiguration.preferringMulticolor()
+                  image = image.withSymbolConfiguration(cfg) ?? image
+                }
+              case "monochrome":
+                if let c = args["buttonIconColor"] as? NSNumber {
+                  image = image.tinted(with: Self.colorFromARGB(c.intValue))
+                }
+              default:
+                break
+              }
+            } else if let c = args["buttonIconColor"] as? NSNumber {
+              image = image.tinted(with: Self.colorFromARGB(c.intValue))
+            }
+            self.button.image = image
+            self.button.imagePosition = .imageLeading
+          }
+          result(nil)
+        } else { result(FlutterError(code: "bad_args", message: "Missing labeled content args", details: nil)) }
       case "setBrightness":
         if let args = call.arguments as? [String: Any], let isDark = (args["isDark"] as? NSNumber)?.boolValue {
           self.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)

@@ -174,6 +174,46 @@ class CupertinoButtonPlatformView: NSObject, FlutterPlatformView {
           self.setButtonContent(title: nil, image: image, iconOnly: true)
           result(nil)
         } else { result(FlutterError(code: "bad_args", message: "Missing icon args", details: nil)) }
+      case "setLabeledContent":
+        if let args = call.arguments as? [String: Any] {
+          let title = args["title"] as? String
+          var image: UIImage? = nil
+          if let name = args["buttonIconName"] as? String { image = UIImage(systemName: name) }
+          if let s = args["buttonIconSize"] as? NSNumber, let img = image {
+            image = img.applyingSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: CGFloat(truncating: s))) ?? img
+          }
+          if let mode = args["buttonIconRenderingMode"] as? String, let img0 = image {
+            var img = img0
+            switch mode {
+            case "hierarchical":
+              if #available(iOS 15.0, *), let c = args["buttonIconColor"] as? NSNumber {
+                let cfg = UIImage.SymbolConfiguration(hierarchicalColor: Self.colorFromARGB(c.intValue))
+                image = img.applyingSymbolConfiguration(cfg) ?? img
+              }
+            case "palette":
+              if #available(iOS 15.0, *), let pal = args["buttonIconPaletteColors"] as? [NSNumber] {
+                let cols = pal.map { Self.colorFromARGB($0.intValue) }
+                let cfg = UIImage.SymbolConfiguration(paletteColors: cols)
+                image = img.applyingSymbolConfiguration(cfg) ?? img
+              }
+            case "multicolor":
+              if #available(iOS 15.0, *) {
+                let cfg = UIImage.SymbolConfiguration.preferringMulticolor()
+                image = img.applyingSymbolConfiguration(cfg) ?? img
+              }
+            case "monochrome":
+              if let c = args["buttonIconColor"] as? NSNumber, #available(iOS 13.0, *) {
+                image = img.withTintColor(Self.colorFromARGB(c.intValue), renderingMode: .alwaysOriginal)
+              }
+            default:
+              break
+            }
+          } else if let c = args["buttonIconColor"] as? NSNumber, let img = image, #available(iOS 13.0, *) {
+            image = img.withTintColor(Self.colorFromARGB(c.intValue), renderingMode: .alwaysOriginal)
+          }
+          self.setButtonContent(title: title, image: image, iconOnly: false)
+          result(nil)
+        } else { result(FlutterError(code: "bad_args", message: "Missing labeled content args", details: nil)) }
       case "setBrightness":
         if let args = call.arguments as? [String: Any], let isDark = (args["isDark"] as? NSNumber)?.boolValue {
           if #available(iOS 13.0, *) { self.container.overrideUserInterfaceStyle = isDark ? .dark : .light }

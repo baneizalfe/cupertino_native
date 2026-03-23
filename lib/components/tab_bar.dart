@@ -8,13 +8,17 @@ import '../style/sf_symbol.dart';
 /// Immutable data describing a single tab bar item.
 class CNTabBarItem {
   /// Creates a tab bar item description.
-  const CNTabBarItem({this.label, this.icon});
+  const CNTabBarItem({this.label, this.icon, this.iconSelected});
 
   /// Optional tab item label.
   final String? label;
 
-  /// Optional SF Symbol for the item.
+  /// SF Symbol shown when the item is unselected.
   final CNSymbol? icon;
+
+  /// SF Symbol shown when the item is selected.
+  /// If null, [icon] is used for both states.
+  final CNSymbol? iconSelected;
 }
 
 /// A Cupertino-native tab bar. Uses native UITabBar/NSTabView style visuals.
@@ -81,6 +85,7 @@ class _CNTabBarState extends State<CNTabBar> {
   double? _intrinsicWidth;
   List<String>? _lastLabels;
   List<String>? _lastSymbols;
+  List<String?>? _lastSymbolsSelected;
   bool? _lastSplit;
   int? _lastRightCount;
   double? _lastSplitSpacing;
@@ -127,6 +132,9 @@ class _CNTabBarState extends State<CNTabBar> {
 
     final labels = widget.items.map((e) => e.label ?? '').toList();
     final symbols = widget.items.map((e) => e.icon?.name ?? '').toList();
+    final symbolsSelected = widget.items
+        .map((e) => e.iconSelected?.name)
+        .toList();
     final sizes = widget.items
         .map((e) => (widget.iconSize ?? e.icon?.size))
         .toList();
@@ -137,6 +145,7 @@ class _CNTabBarState extends State<CNTabBar> {
     final creationParams = <String, dynamic>{
       'labels': labels,
       'sfSymbols': symbols,
+      'sfSymbolsSelected': symbolsSelected,
       'sfSymbolSizes': sizes,
       'sfSymbolColors': colors,
       'selectedIndex': widget.currentIndex,
@@ -232,15 +241,19 @@ class _CNTabBarState extends State<CNTabBar> {
     // Items update (for hot reload or dynamic changes)
     final labels = widget.items.map((e) => e.label ?? '').toList();
     final symbols = widget.items.map((e) => e.icon?.name ?? '').toList();
+    final symbolsSelected = widget.items.map((e) => e.iconSelected?.name).toList();
     if (_lastLabels?.join('|') != labels.join('|') ||
-        _lastSymbols?.join('|') != symbols.join('|')) {
+        _lastSymbols?.join('|') != symbols.join('|') ||
+        _lastSymbolsSelected?.join('|') != symbolsSelected.join('|')) {
       await ch.invokeMethod('setItems', {
         'labels': labels,
         'sfSymbols': symbols,
+        'sfSymbolsSelected': symbolsSelected,
         'selectedIndex': widget.currentIndex,
       });
       _lastLabels = labels;
       _lastSymbols = symbols;
+      _lastSymbolsSelected = symbolsSelected;
       // Re-measure width in case content changed
       _requestIntrinsicSize();
     }
@@ -282,6 +295,7 @@ class _CNTabBarState extends State<CNTabBar> {
   void _cacheItems() {
     _lastLabels = widget.items.map((e) => e.label ?? '').toList();
     _lastSymbols = widget.items.map((e) => e.icon?.name ?? '').toList();
+    _lastSymbolsSelected = widget.items.map((e) => e.iconSelected?.name).toList();
   }
 
   Future<void> _requestIntrinsicSize() async {

@@ -42,6 +42,22 @@ class CNButton extends StatefulWidget {
        shrinkWrap = false,
        super();
 
+  /// Creates a button with a label, an optional icon, or both.
+  const CNButton.labeled({
+    super.key,
+    required String label,
+    CNSymbol? icon,
+    this.onPressed,
+    this.enabled = true,
+    this.tint,
+    this.height = 32.0,
+    this.shrinkWrap = false,
+    this.style = CNButtonStyle.plain,
+  }) : label = label,
+       icon = icon,
+       round = false,
+       width = null;
+
   /// Button text (null in icon mode).
   final String? label; // null in icon mode
   /// Button icon (non-null in icon mode).
@@ -71,6 +87,9 @@ class CNButton extends StatefulWidget {
 
   /// Whether this instance is configured as the icon variant.
   bool get isIcon => icon != null;
+
+  /// Whether this instance has both a label and an icon active.
+  bool get hasLabelAndIcon => label != null && icon != null;
 
   @override
   State<CNButton> createState() => _CNButtonState();
@@ -119,19 +138,26 @@ class _CNButtonState extends State<CNButton> {
       // Fallback Flutter implementation
       return SizedBox(
         height: widget.height,
-        width: widget.isIcon && widget.round
-            ? (widget.width ?? widget.height)
-            : null,
+        width: widget.round ? (widget.width ?? widget.height) : null,
         child: CupertinoButton(
-          padding: widget.isIcon
+          padding: widget.round
               ? const EdgeInsets.all(4)
               : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           onPressed: (widget.enabled && widget.onPressed != null)
               ? widget.onPressed
               : null,
-          child: widget.isIcon
+          child: widget.round
               ? Icon(CupertinoIcons.ellipsis, size: widget.icon?.size)
-              : Text(widget.label ?? ''),
+              : widget.hasLabelAndIcon
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.ellipsis, size: widget.icon?.size),
+                        const SizedBox(width: 6),
+                        Text(widget.label ?? ''),
+                      ],
+                    )
+                  : Text(widget.label ?? ''),
         ),
       );
     }
@@ -152,7 +178,7 @@ class _CNButtonState extends State<CNButton> {
             .toList(),
       if (widget.icon?.gradient != null)
         'buttonIconGradientEnabled': widget.icon!.gradient,
-      if (widget.isIcon) 'round': true,
+      if (widget.round) 'round': true,
       'buttonStyle': widget.style.name,
       'enabled': (widget.enabled && widget.onPressed != null),
       'isDark': _isDark,
@@ -185,7 +211,7 @@ class _CNButtonState extends State<CNButton> {
         final hasBoundedWidth = constraints.hasBoundedWidth;
         final preferIntrinsic = widget.shrinkWrap || !hasBoundedWidth;
         double? width;
-        if (widget.isIcon) {
+        if (widget.round) {
           width = widget.width ?? widget.height;
         } else if (preferIntrinsic) {
           width = _intrinsicWidth ?? 80.0;
@@ -233,7 +259,7 @@ class _CNButtonState extends State<CNButton> {
     _lastIconSize = widget.icon?.size;
     _lastIconColor = resolveColorToArgb(widget.icon?.color, context);
     _lastStyle = widget.style;
-    if (!widget.isIcon) {
+    if (!widget.round) {
       _requestIntrinsicSize();
     }
   }
@@ -281,42 +307,74 @@ class _CNButtonState extends State<CNButton> {
     await ch.invokeMethod('setEnabled', {
       'enabled': (widget.enabled && widget.onPressed != null),
     });
-    if (_lastTitle != widget.label && widget.label != null) {
-      await ch.invokeMethod('setButtonTitle', {'title': widget.label});
-      _lastTitle = widget.label;
-      _requestIntrinsicSize();
-    }
+    if (widget.hasLabelAndIcon) {
+      // Labeled: sync title and icon together so neither gets cleared by the other.
+      if (_lastTitle != widget.label ||
+          _lastIconName != preIconName ||
+          _lastIconSize != preIconSize ||
+          _lastIconColor != preIconColor) {
+        final updates = <String, dynamic>{
+          if (widget.label != null) 'title': widget.label,
+          if (preIconName != null) 'buttonIconName': preIconName,
+          if (preIconSize != null) 'buttonIconSize': preIconSize,
+          if (preIconColor != null) 'buttonIconColor': preIconColor,
+        };
+        if (widget.icon?.mode != null) {
+          updates['buttonIconRenderingMode'] = widget.icon!.mode!.name;
+        }
+        if (widget.icon?.paletteColors != null) {
+          updates['buttonIconPaletteColors'] = widget.icon!.paletteColors!
+              .map((c) => resolveColorToArgb(c, context))
+              .toList();
+        }
+        if (widget.icon?.gradient != null) {
+          updates['buttonIconGradientEnabled'] = widget.icon!.gradient;
+        }
+        await ch.invokeMethod('setLabeledContent', updates);
+        _lastTitle = widget.label;
+        _lastIconName = preIconName;
+        _lastIconSize = preIconSize;
+        _lastIconColor = preIconColor;
+        _requestIntrinsicSize();
+      }
+    } else {
+      if (_lastTitle != widget.label && widget.label != null) {
+        await ch.invokeMethod('setButtonTitle', {'title': widget.label});
+        _lastTitle = widget.label;
+        _requestIntrinsicSize();
+      }
 
-    if (widget.isIcon) {
-      final iconName = preIconName;
-      final iconSize = preIconSize;
-      final iconColor = preIconColor;
-      final updates = <String, dynamic>{};
-      if (_lastIconName != iconName && iconName != null) {
-        updates['buttonIconName'] = iconName;
-        _lastIconName = iconName;
-      }
-      if (_lastIconSize != iconSize && iconSize != null) {
-        updates['buttonIconSize'] = iconSize;
-        _lastIconSize = iconSize;
-      }
-      if (_lastIconColor != iconColor && iconColor != null) {
-        updates['buttonIconColor'] = iconColor;
-        _lastIconColor = iconColor;
-      }
-      if (widget.icon?.mode != null) {
-        updates['buttonIconRenderingMode'] = widget.icon!.mode!.name;
-      }
-      if (widget.icon?.paletteColors != null) {
-        updates['buttonIconPaletteColors'] = widget.icon!.paletteColors!
-            .map((c) => resolveColorToArgb(c, context))
-            .toList();
-      }
-      if (widget.icon?.gradient != null) {
-        updates['buttonIconGradientEnabled'] = widget.icon!.gradient;
-      }
-      if (updates.isNotEmpty) {
-        await ch.invokeMethod('setButtonIcon', updates);
+      if (widget.isIcon) {
+        final iconName = preIconName;
+        final iconSize = preIconSize;
+        final iconColor = preIconColor;
+        final updates = <String, dynamic>{};
+        if (_lastIconName != iconName && iconName != null) {
+          updates['buttonIconName'] = iconName;
+          _lastIconName = iconName;
+        }
+        if (_lastIconSize != iconSize && iconSize != null) {
+          updates['buttonIconSize'] = iconSize;
+          _lastIconSize = iconSize;
+        }
+        if (_lastIconColor != iconColor && iconColor != null) {
+          updates['buttonIconColor'] = iconColor;
+          _lastIconColor = iconColor;
+        }
+        if (widget.icon?.mode != null) {
+          updates['buttonIconRenderingMode'] = widget.icon!.mode!.name;
+        }
+        if (widget.icon?.paletteColors != null) {
+          updates['buttonIconPaletteColors'] = widget.icon!.paletteColors!
+              .map((c) => resolveColorToArgb(c, context))
+              .toList();
+        }
+        if (widget.icon?.gradient != null) {
+          updates['buttonIconGradientEnabled'] = widget.icon!.gradient;
+        }
+        if (updates.isNotEmpty) {
+          await ch.invokeMethod('setButtonIcon', updates);
+        }
       }
     }
   }

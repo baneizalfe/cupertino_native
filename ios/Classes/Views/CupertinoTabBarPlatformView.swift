@@ -11,6 +11,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
   private var rightCountVal: Int = 1
   private var currentLabels: [String] = []
   private var currentSymbols: [String] = []
+  private var currentSymbolsSelected: [String?] = []
   private var leftInsetVal: CGFloat = 0
   private var rightInsetVal: CGFloat = 0
   private var splitSpacingVal: CGFloat = 8
@@ -21,6 +22,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
 
     var labels: [String] = []
     var symbols: [String] = []
+    var symbolsSelected: [String?] = []
     var sizes: [NSNumber] = [] // ignored; use system metrics
     var colors: [NSNumber] = [] // ignored; use tintColor
     var selectedIndex: Int = 0
@@ -35,6 +37,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
     if let dict = args as? [String: Any] {
       labels = (dict["labels"] as? [String]) ?? []
       symbols = (dict["sfSymbols"] as? [String]) ?? []
+      symbolsSelected = (dict["sfSymbolsSelected"] as? [String?]) ?? []
       sizes = (dict["sfSymbolSizes"] as? [NSNumber]) ?? []
       colors = (dict["sfSymbolColors"] as? [NSNumber]) ?? []
       if let v = dict["selectedIndex"] as? NSNumber { selectedIndex = v.intValue }
@@ -61,10 +64,12 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
     func buildItems(_ range: Range<Int>) -> [UITabBarItem] {
       var items: [UITabBarItem] = []
       for i in range {
-        var image: UIImage? = nil
-        if i < symbols.count { image = UIImage(systemName: symbols[i]) }
         let title = (i < labels.count) ? labels[i] : nil
-        items.append(UITabBarItem(title: title, image: image, selectedImage: image))
+        let selectedName: String? = i < symbolsSelected.count ? symbolsSelected[i] : nil
+        let (normalImage, selectedImage) = i < symbols.count
+          ? Self.resolveTabImages(symbols[i], selectedName: selectedName)
+          : (nil, nil)
+        items.append(UITabBarItem(title: title, image: normalImage, selectedImage: selectedImage))
       }
       return items
     }
@@ -148,6 +153,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
     self.rightCountVal = rightCount
     self.currentLabels = labels
     self.currentSymbols = symbols
+    self.currentSymbolsSelected = symbolsSelected
     self.leftInsetVal = leftInset
     self.rightInsetVal = rightInset
 channel.setMethodCallHandler { [weak self] call, result in
@@ -164,16 +170,20 @@ channel.setMethodCallHandler { [weak self] call, result in
         if let args = call.arguments as? [String: Any] {
           let labels = (args["labels"] as? [String]) ?? []
           let symbols = (args["sfSymbols"] as? [String]) ?? []
+          let symbolsSelected: [String?] = (args["sfSymbolsSelected"] as? [String?]) ?? []
           let selectedIndex = (args["selectedIndex"] as? NSNumber)?.intValue ?? 0
           self.currentLabels = labels
           self.currentSymbols = symbols
+          self.currentSymbolsSelected = symbolsSelected
           func buildItems(_ range: Range<Int>) -> [UITabBarItem] {
             var items: [UITabBarItem] = []
             for i in range {
-              var image: UIImage? = nil
-              if i < symbols.count { image = UIImage(systemName: symbols[i]) }
               let title = (i < labels.count) ? labels[i] : nil
-              items.append(UITabBarItem(title: title, image: image, selectedImage: image))
+              let selectedName: String? = i < symbolsSelected.count ? symbolsSelected[i] : nil
+              let (normalImage, selectedImage) = i < symbols.count
+                ? Self.resolveTabImages(symbols[i], selectedName: selectedName)
+                : (nil, nil)
+              items.append(UITabBarItem(title: title, image: normalImage, selectedImage: selectedImage))
             }
             return items
           }
@@ -211,6 +221,7 @@ channel.setMethodCallHandler { [weak self] call, result in
           self.tabBarRight?.removeFromSuperview(); self.tabBarRight = nil
           let labels = self.currentLabels
           let symbols = self.currentSymbols
+          let symbolsSelected = self.currentSymbolsSelected
           let appearance: UITabBarAppearance? = {
             if #available(iOS 13.0, *) { let ap = UITabBarAppearance(); ap.configureWithDefaultBackground(); return ap }
             return nil
@@ -218,10 +229,12 @@ channel.setMethodCallHandler { [weak self] call, result in
           func buildItems(_ range: Range<Int>) -> [UITabBarItem] {
             var items: [UITabBarItem] = []
             for i in range {
-              var image: UIImage? = nil
-              if i < symbols.count { image = UIImage(systemName: symbols[i]) }
               let title = (i < labels.count) ? labels[i] : nil
-              items.append(UITabBarItem(title: title, image: image, selectedImage: image))
+              let selectedName: String? = i < symbolsSelected.count ? symbolsSelected[i] : nil
+              let (normalImage, selectedImage) = i < symbols.count
+                ? Self.resolveTabImages(symbols[i], selectedName: selectedName)
+                : (nil, nil)
+              items.append(UITabBarItem(title: title, image: normalImage, selectedImage: selectedImage))
             }
             return items
           }
@@ -361,6 +374,22 @@ channel.setMethodCallHandler { [weak self] call, result in
       channel.invokeMethod("valueChanged", arguments: ["index": leftItems.count + idx])
       return
     }
+  }
+
+  private static func resolveImage(_ name: String) -> UIImage? {
+    return UIImage(systemName: name) ?? UIImage(named: name)
+  }
+
+  /// Returns (normalImage, selectedImage) for a tab item.
+  /// If `selectedName` is provided it is used for the selected state;
+  /// otherwise both states use `name`.
+  private static func resolveTabImages(_ name: String, selectedName: String?) -> (UIImage?, UIImage?) {
+    let normalImage = resolveImage(name)
+    if let selectedName = selectedName, !selectedName.isEmpty {
+      let selectedImage = resolveImage(selectedName)
+      return (normalImage, selectedImage)
+    }
+    return (normalImage, normalImage)
   }
 
   private static func colorFromARGB(_ argb: Int) -> UIColor {
