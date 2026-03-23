@@ -153,7 +153,7 @@ class _CNButtonState extends State<CNButton> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(CupertinoIcons.ellipsis, size: widget.icon?.size),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Text(widget.label ?? ''),
                       ],
                     )

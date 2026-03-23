@@ -287,6 +287,7 @@ class CupertinoButtonPlatformView: NSObject, FlutterPlatformView {
       config.title = currentTitle
       config.image = currentImage
       config.preferredSymbolConfigurationForImage = currentSymbolCfg
+      if currentTitle != nil && currentImage != nil { config.imagePadding = 8 }
       button.configuration = config
     } else {
       button.layer.cornerRadius = round ? 999 : 8
@@ -302,6 +303,7 @@ class CupertinoButtonPlatformView: NSObject, FlutterPlatformView {
       var cfg = button.configuration ?? .plain()
       cfg.title = title
       cfg.image = image
+      if title != nil && image != nil { cfg.imagePadding = 8 }
       button.configuration = cfg
     } else {
       button.setTitle(title, for: .normal)
