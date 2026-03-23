@@ -8,7 +8,7 @@ import '../style/sf_symbol.dart';
 /// Immutable data describing a single tab bar item.
 class CNTabBarItem {
   /// Creates a tab bar item description.
-  const CNTabBarItem({this.label, this.icon, this.iconSelected});
+  const CNTabBarItem({this.label, this.icon, this.iconSelected, this.badgeCount});
 
   /// Optional tab item label.
   final String? label;
@@ -19,6 +19,9 @@ class CNTabBarItem {
   /// SF Symbol shown when the item is selected.
   /// If null, [icon] is used for both states.
   final CNSymbol? iconSelected;
+
+  /// Optional badge count. If null or 0 the badge is hidden.
+  final int? badgeCount;
 }
 
 /// A Cupertino-native tab bar. Uses native UITabBar/NSTabView style visuals.
@@ -86,6 +89,7 @@ class _CNTabBarState extends State<CNTabBar> {
   List<String>? _lastLabels;
   List<String>? _lastSymbols;
   List<String?>? _lastSymbolsSelected;
+  List<int?>? _lastBadgeCounts;
   bool? _lastSplit;
   int? _lastRightCount;
   double? _lastSplitSpacing;
@@ -135,6 +139,7 @@ class _CNTabBarState extends State<CNTabBar> {
     final symbolsSelected = widget.items
         .map((e) => e.iconSelected?.name)
         .toList();
+    final badgeCounts = widget.items.map((e) => e.badgeCount).toList();
     final sizes = widget.items
         .map((e) => (widget.iconSize ?? e.icon?.size))
         .toList();
@@ -146,6 +151,7 @@ class _CNTabBarState extends State<CNTabBar> {
       'labels': labels,
       'sfSymbols': symbols,
       'sfSymbolsSelected': symbolsSelected,
+      'badgeCounts': badgeCounts,
       'sfSymbolSizes': sizes,
       'sfSymbolColors': colors,
       'selectedIndex': widget.currentIndex,
@@ -258,6 +264,13 @@ class _CNTabBarState extends State<CNTabBar> {
       _requestIntrinsicSize();
     }
 
+    // Badge counts update
+    final badgeCounts = widget.items.map((e) => e.badgeCount).toList();
+    if (_lastBadgeCounts?.join('|') != badgeCounts.join('|')) {
+      await ch.invokeMethod('setBadges', {'badgeCounts': badgeCounts});
+      _lastBadgeCounts = badgeCounts;
+    }
+
     // Layout updates (split / insets)
     if (_lastSplit != widget.split ||
         _lastRightCount != widget.rightCount ||
@@ -296,6 +309,7 @@ class _CNTabBarState extends State<CNTabBar> {
     _lastLabels = widget.items.map((e) => e.label ?? '').toList();
     _lastSymbols = widget.items.map((e) => e.icon?.name ?? '').toList();
     _lastSymbolsSelected = widget.items.map((e) => e.iconSelected?.name).toList();
+    _lastBadgeCounts = widget.items.map((e) => e.badgeCount).toList();
   }
 
   Future<void> _requestIntrinsicSize() async {

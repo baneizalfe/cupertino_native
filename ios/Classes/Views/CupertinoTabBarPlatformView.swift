@@ -12,6 +12,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
   private var currentLabels: [String] = []
   private var currentSymbols: [String] = []
   private var currentSymbolsSelected: [String?] = []
+  private var currentBadgeCounts: [Int?] = []
   private var leftInsetVal: CGFloat = 0
   private var rightInsetVal: CGFloat = 0
   private var splitSpacingVal: CGFloat = 8
@@ -23,6 +24,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
     var labels: [String] = []
     var symbols: [String] = []
     var symbolsSelected: [String?] = []
+    var badgeCounts: [Int?] = []
     var sizes: [NSNumber] = [] // ignored; use system metrics
     var colors: [NSNumber] = [] // ignored; use tintColor
     var selectedIndex: Int = 0
@@ -38,6 +40,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
       labels = (dict["labels"] as? [String]) ?? []
       symbols = (dict["sfSymbols"] as? [String]) ?? []
       symbolsSelected = (dict["sfSymbolsSelected"] as? [String?]) ?? []
+      badgeCounts = (dict["badgeCounts"] as? [NSNumber?])?.map { $0?.intValue } ?? []
       sizes = (dict["sfSymbolSizes"] as? [NSNumber]) ?? []
       colors = (dict["sfSymbolColors"] as? [NSNumber]) ?? []
       if let v = dict["selectedIndex"] as? NSNumber { selectedIndex = v.intValue }
@@ -154,8 +157,10 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
     self.currentLabels = labels
     self.currentSymbols = symbols
     self.currentSymbolsSelected = symbolsSelected
+    self.currentBadgeCounts = badgeCounts
     self.leftInsetVal = leftInset
     self.rightInsetVal = rightInset
+    self.applyBadges(badgeCounts, offset: 0)
 channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
       switch call.method {
@@ -197,10 +202,12 @@ channel.setMethodCallHandler { [weak self] call, result in
               let idx = selectedIndex - leftEnd
               if idx >= 0 && idx < items.count { right.selectedItem = items[idx]; left.selectedItem = nil }
             }
+            self.applyBadges(self.currentBadgeCounts, offset: 0)
             result(nil)
           } else if let bar = self.tabBar {
             bar.items = buildItems(0..<count)
             if let items = bar.items, selectedIndex >= 0, selectedIndex < items.count { bar.selectedItem = items[selectedIndex] }
+            self.applyBadges(self.currentBadgeCounts, offset: 0)
             result(nil)
           } else {
             result(FlutterError(code: "state_error", message: "Tab bars not initialized", details: nil))
@@ -297,6 +304,7 @@ channel.setMethodCallHandler { [weak self] call, result in
             ])
           }
           self.isSplit = split; self.rightCountVal = rightCount; self.leftInsetVal = leftInset; self.rightInsetVal = rightInset
+          self.applyBadges(self.currentBadgeCounts, offset: 0)
           result(nil)
         } else { result(FlutterError(code: "bad_args", message: "Missing layout", details: nil)) }
       case "setSelectedIndex":
@@ -348,6 +356,13 @@ channel.setMethodCallHandler { [weak self] call, result in
           if #available(iOS 13.0, *) { self.container.overrideUserInterfaceStyle = isDark ? .dark : .light }
           result(nil)
         } else { result(FlutterError(code: "bad_args", message: "Missing isDark", details: nil)) }
+      case "setBadges":
+        if let args = call.arguments as? [String: Any] {
+          let counts: [Int?] = (args["badgeCounts"] as? [NSNumber?])?.map { $0?.intValue } ?? []
+          self.currentBadgeCounts = counts
+          self.applyBadges(counts, offset: 0)
+          result(nil)
+        } else { result(FlutterError(code: "bad_args", message: "Missing badgeCounts", details: nil)) }
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -373,6 +388,26 @@ channel.setMethodCallHandler { [weak self] call, result in
       tabBarLeft?.selectedItem = nil
       channel.invokeMethod("valueChanged", arguments: ["index": leftItems.count + idx])
       return
+    }
+  }
+
+  /// Applies badge values to tab bar items. `offset` is the starting index in `counts`
+  /// for items in the right bar when split mode is active.
+  private func applyBadges(_ counts: [Int?], offset: Int) {
+    func apply(to bar: UITabBar?, startIndex: Int) {
+      guard let items = bar?.items else { return }
+      for (i, item) in items.enumerated() {
+        let countIndex = startIndex + i
+        let count = countIndex < counts.count ? counts[countIndex] : nil
+        item.badgeValue = (count != nil && count! > 0) ? "\(count!)" : nil
+      }
+    }
+    if isSplit {
+      let leftEnd = currentLabels.count - rightCountVal
+      apply(to: tabBarLeft, startIndex: 0)
+      apply(to: tabBarRight, startIndex: leftEnd)
+    } else {
+      apply(to: tabBar, startIndex: 0)
     }
   }
 
